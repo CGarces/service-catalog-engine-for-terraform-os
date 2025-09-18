@@ -108,7 +108,7 @@ Parameters:
     MaxValue: 10240
 
   EC2InstanceType:
-    Default: t2.medium
+    Default: t3.medium
     Description: The type of EC2 instance used by the auto scaling group
     Type: String
 
@@ -146,44 +146,13 @@ Resources:
           Value: TerraformEngineNatGateway1
       AllocationId: !GetAtt 'ElasticIPAddress1.AllocationId'
       SubnetId: !Ref PublicSubnet1
-      
-  NatGatewayFromPublicSubnet2:
-    Condition: MoreThan1AZ
-    Type: 'AWS::EC2::NatGateway'
-    Properties:
-      Tags:
-        - Key: Name
-          Value: TerraformEngineNatGateway2
-      AllocationId: !GetAtt 'ElasticIPAddress2.AllocationId'
-      SubnetId: !Ref PublicSubnet2
-  
-  NatGatewayFromPublicSubnet3:
-    Condition: MoreThan2AZs
-    Type: 'AWS::EC2::NatGateway'
-    Properties:
-      Tags:
-        - Key: Name
-          Value: TerraformEngineNatGateway3
-      AllocationId: !GetAtt 'ElasticIPAddress3.AllocationId'
-      SubnetId: !Ref PublicSubnet3
-  
+
   ElasticIPAddress1:
     Type: 'AWS::EC2::EIP'
     Properties:
       Domain: vpc
   
-  ElasticIPAddress2:
-    Condition: MoreThan1AZ
-    Type: 'AWS::EC2::EIP'
-    Properties:
-      Domain: vpc
       
-  ElasticIPAddress3:
-    Condition: MoreThan2AZs
-    Type: 'AWS::EC2::EIP'
-    Properties:
-      Domain: vpc
-       
   # Create Public Subnets
   PublicSubnet1:
     Type: AWS::EC2::Subnet
@@ -308,24 +277,6 @@ Resources:
           Value: TerraformEnginePrivateRouteTable1
       VpcId: !Ref VPC
   
-  PrivateRouteTable2:
-    Condition: MoreThan1AZ
-    Type: 'AWS::EC2::RouteTable'
-    Properties:
-      Tags:
-        - Key: Name
-          Value: TerraformEnginePrivateRouteTable2
-      VpcId: !Ref VPC
-  
-  PrivateRouteTable3:
-    Condition: MoreThan2AZs
-    Type: 'AWS::EC2::RouteTable'
-    Properties:
-      Tags:
-        - Key: Name
-          Value: TerraformEnginePrivateRouteTable3
-      VpcId: !Ref VPC
-
   # Create Routes in Private Subnet Route Tables
   PrivateRoute1:
     Type: 'AWS::EC2::Route'
@@ -334,22 +285,7 @@ Resources:
       DestinationCidrBlock: '0.0.0.0/0'
       NatGatewayId: !Ref NatGatewayFromPublicSubnet1
       
-  PrivateRoute2:
-    Condition: MoreThan1AZ
-    Type: 'AWS::EC2::Route'
-    Properties:
-      RouteTableId: !Ref PrivateRouteTable2
-      DestinationCidrBlock: '0.0.0.0/0'
-      NatGatewayId: !Ref NatGatewayFromPublicSubnet2
-
-  PrivateRoute3:
-    Condition: MoreThan2AZs
-    Type: 'AWS::EC2::Route'
-    Properties:
-      RouteTableId: !Ref PrivateRouteTable3
-      DestinationCidrBlock: '0.0.0.0/0'
-      NatGatewayId: !Ref NatGatewayFromPublicSubnet3
-      
+    
   # Associate Private Subnets
   PrivateRouteTableAssociation1:
     Type: 'AWS::EC2::SubnetRouteTableAssociation'
@@ -362,14 +298,14 @@ Resources:
     Condition: MoreThan1AZ
     Properties:
       SubnetId: !Ref PrivateSubnet2
-      RouteTableId: !Ref PrivateRouteTable2
+      RouteTableId: !Ref PrivateRouteTable1
       
   PrivateRouteTableAssociation3:
     Type: 'AWS::EC2::SubnetRouteTableAssociation'
     Condition: MoreThan2AZs
     Properties:
       SubnetId: !Ref PrivateSubnet3
-      RouteTableId: !Ref PrivateRouteTable3
+      RouteTableId: !Ref PrivateRouteTable1
 
   # Create Security Group
   InstanceSecurityGroup:
@@ -860,7 +796,7 @@ Resources:
       PackageType: Zip
       CodeUri: lambda-functions/provisioning-operations-handler
       Handler: provisioning_operations_handler.handle_sqs_records
-      Runtime: python3.9
+      Runtime: python3.13
       Timeout: 30
       MemorySize: 256
       Architectures:
@@ -960,7 +896,7 @@ Resources:
       PackageType: Zip
       CodeUri: lambda-functions/provisioning-operations-handler
       Handler: provisioning_operations_handler.handle_sqs_records
-      Runtime: python3.9
+      Runtime: python3.13
       Timeout: 30
       MemorySize: 256
       Architectures:
@@ -1349,7 +1285,7 @@ Resources:
       PackageType: Zip
       CodeUri: lambda-functions/state_machine_lambdas
       Handler: select_worker_host.select
-      Runtime: python3.9
+      Runtime: python3.13
       Timeout: 60
       Architectures:
         - x86_64
@@ -1408,7 +1344,7 @@ Resources:
       PackageType: Zip
       CodeUri: lambda-functions/state_machine_lambdas
       Handler: get_state_file_outputs.parse
-      Runtime: python3.9
+      Runtime: python3.13
       Timeout: 60
       Environment:
         Variables:
@@ -1480,7 +1416,7 @@ Resources:
       PackageType: Zip
       CodeUri: lambda-functions/state_machine_lambdas
       Handler: poll_command_invocation.poll
-      Runtime: python3.9
+      Runtime: python3.13
       Timeout: 60
       Architectures:
         - x86_64
@@ -1538,7 +1474,7 @@ Resources:
             - - !Ref PrivateSubnet1
         SecurityGroupIds:
           - !GetAtt VPC.DefaultSecurityGroup
-      Runtime: python3.9
+      Runtime: python3.13
       Timeout: 60
       Environment:
         Variables:
@@ -1599,7 +1535,7 @@ Resources:
             - - !Ref PrivateSubnet1
         SecurityGroupIds:
           - !GetAtt VPC.DefaultSecurityGroup
-      Runtime: python3.9
+      Runtime: python3.13
       Environment:
         Variables:
           SERVICE_CATALOG_ENDPOINT: !Ref ServiceCatalogEndpoint
@@ -1672,7 +1608,7 @@ Resources:
             - - !Ref PrivateSubnet1
         SecurityGroupIds:
           - !GetAtt VPC.DefaultSecurityGroup
-      Runtime: python3.9
+      Runtime: python3.13
       Environment:
         Variables:
           SERVICE_CATALOG_ENDPOINT: !Ref ServiceCatalogEndpoint
@@ -1745,7 +1681,7 @@ Resources:
             - - !Ref PrivateSubnet1
         SecurityGroupIds:
           - !GetAtt VPC.DefaultSecurityGroup
-      Runtime: python3.9
+      Runtime: python3.13
       Environment:
         Variables:
           STATE_BUCKET_NAME: !Ref TerraformStateBucket
@@ -1779,7 +1715,7 @@ Resources:
             - - !Ref PrivateSubnet1
         SecurityGroupIds:
           - !GetAtt VPC.DefaultSecurityGroup
-      Runtime: python3.9
+      Runtime: python3.13
       Environment:
         Variables:
           SERVICE_CATALOG_ENDPOINT: !Ref ServiceCatalogEndpoint
