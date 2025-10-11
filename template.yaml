@@ -2,32 +2,6 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: The infrastructure template for Terraform Engine
 
-Conditions:
-  MoreThan2AZs:
-    Fn::And:
-    - { Condition: MoreThan1AZ }
-    - Fn::Or:
-      - Fn::Equals:
-        - { Ref: 'AWS::Region' }
-        - us-east-1
-      - Fn::Equals:
-        - { Ref: 'AWS::Region' }
-        - us-west-2
-      - Fn::Equals:
-        - { Ref: 'AWS::Region' }
-        - eu-west-1
-      - Fn::Equals:
-        - { Ref: 'AWS::Region' }
-        - ap-southeast-2
-      - Fn::Equals:
-        - { Ref: 'RIPMoreThan2AZsParameter' }
-        - 'true'
-
-  MoreThan1AZ:
-    Fn::Equals:
-    - { Ref: 'RIPMoreThan1AZParameter' }
-    - 'true'
-
 Parameters:
   ServiceCatalogEndpoint:
     Default: ""
@@ -51,40 +25,20 @@ Parameters:
     Type: 'AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>'
     Default: '/aws/service/ami-amazon-linux-latest/amzn2-ami-hvm-x86_64-gp2'
 
-  VpcCidr:
-    Default: 10.0.0.0/16
-    Description: Please enter the IP range (CIDR notation) for this VPC
+  VPCId:
+    Description: The ID of the VPC
     Type: String
+    Default: "vpc-030f7b399a7ffaad2"
 
-  PublicSubnet1CIDR:
-    Default: 10.0.0.0/19
-    Description: Please enter the IP range (CIDR notation) for the public subnet 1
+  PublicSubnet1Id:
+    Description: The ID of the public subnet 1
     Type: String
+    Default: "subnet-02a98ed8b5c4672c5"
 
-  PublicSubnet2CIDR:
-    Default: 10.0.64.0/19
-    Description: Please enter the IP range (CIDR notation) for the public subnet 2
+  PublicSubnet2Id:
+    Description: The ID of the public subnet 2
     Type: String
-
-  PublicSubnet3CIDR:
-    Default: 10.0.128.0/19
-    Description: Please enter the IP range (CIDR notation) for the public subnet 3 (not supported in all regions)
-    Type: String
-
-  PrivateSubnet1CIDR:
-    Default: 10.0.32.0/19
-    Description: Please enter the IP range (CIDR notation) for the private subnet 1
-    Type: String
-
-  PrivateSubnet2CIDR:
-    Default: 10.0.96.0/19
-    Description: Please enter the IP range (CIDR notation) for the private subnet 2
-    Type: String
-
-  PrivateSubnet3CIDR:
-    Default: 10.0.160.0/19
-    Description: Please enter the IP range (CIDR notation) for the private subnet 3 (not supported in all regions)
-    Type: String
+    Default: "subnet-06ae080abf2d288ad"
 
   RIPMoreThan2AZsParameter:
     Default: 'false'
@@ -108,299 +62,11 @@ Parameters:
     MaxValue: 10240
 
   EC2InstanceType:
-    Default: t2.medium
+    Default: t3.medium
     Description: The type of EC2 instance used by the auto scaling group
     Type: String
 
 Resources:
-  # VPC for Terraform Reference Engine
-  VPC:
-    Type: AWS::EC2::VPC
-    Properties:
-      CidrBlock: !Ref VpcCidr
-      EnableDnsHostnames: True
-      EnableDnsSupport: True
-      InstanceTenancy: default
-      Tags:
-        - Key: Name
-          Value: TerraformEngineVpc
-
-  InternetGateway:
-    Type: AWS::EC2::InternetGateway
-    Properties:
-      Tags:
-        - Key: Name
-          Value: TerraformEngineInternetGateway
-
-  InternetGatewayAttachment:
-    Type: AWS::EC2::VPCGatewayAttachment
-    Properties:
-      InternetGatewayId: !Ref InternetGateway
-      VpcId: !Ref VPC
-
-  NatGatewayFromPublicSubnet1:
-    Type: 'AWS::EC2::NatGateway'
-    Properties:
-      Tags:
-        - Key: Name
-          Value: TerraformEngineNatGateway1
-      AllocationId: !GetAtt 'ElasticIPAddress1.AllocationId'
-      SubnetId: !Ref PublicSubnet1
-      
-  NatGatewayFromPublicSubnet2:
-    Condition: MoreThan1AZ
-    Type: 'AWS::EC2::NatGateway'
-    Properties:
-      Tags:
-        - Key: Name
-          Value: TerraformEngineNatGateway2
-      AllocationId: !GetAtt 'ElasticIPAddress2.AllocationId'
-      SubnetId: !Ref PublicSubnet2
-  
-  NatGatewayFromPublicSubnet3:
-    Condition: MoreThan2AZs
-    Type: 'AWS::EC2::NatGateway'
-    Properties:
-      Tags:
-        - Key: Name
-          Value: TerraformEngineNatGateway3
-      AllocationId: !GetAtt 'ElasticIPAddress3.AllocationId'
-      SubnetId: !Ref PublicSubnet3
-  
-  ElasticIPAddress1:
-    Type: 'AWS::EC2::EIP'
-    Properties:
-      Domain: vpc
-  
-  ElasticIPAddress2:
-    Condition: MoreThan1AZ
-    Type: 'AWS::EC2::EIP'
-    Properties:
-      Domain: vpc
-      
-  ElasticIPAddress3:
-    Condition: MoreThan2AZs
-    Type: 'AWS::EC2::EIP'
-    Properties:
-      Domain: vpc
-       
-  # Create Public Subnets
-  PublicSubnet1:
-    Type: AWS::EC2::Subnet
-    Properties:
-      AvailabilityZone: !Select [ 0, !GetAZs '' ]
-      CidrBlock: !Ref PublicSubnet1CIDR
-      MapPublicIpOnLaunch: true
-      Tags:
-        - Key: Name
-          Value: TerraformEnginePublicSubnet1
-      VpcId: !Ref VPC
-
-  PublicSubnet2:
-    Condition: MoreThan1AZ
-    Type: AWS::EC2::Subnet
-    Properties:
-      AvailabilityZone: !Select [ 1, !GetAZs '' ]
-      CidrBlock: !Ref PublicSubnet2CIDR
-      MapPublicIpOnLaunch: true
-      Tags:
-        - Key: Name
-          Value: TerraformEnginePublicSubnet2
-      VpcId: !Ref VPC
-
-  PublicSubnet3:
-    Condition: MoreThan2AZs
-    Type: AWS::EC2::Subnet
-    Properties:
-      AvailabilityZone: !Select [ 2, !GetAZs '' ]
-      CidrBlock: !Ref PublicSubnet3CIDR
-      MapPublicIpOnLaunch: true
-      Tags:
-        - Key: Name
-          Value: TerraformEnginePublicSubnet3
-      VpcId: !Ref VPC
-
-  # Create Public Route Table
-  PublicRouteTable:
-    Type: AWS::EC2::RouteTable
-    DependsOn:
-      - InternetGateway
-      - InternetGatewayAttachment
-    Properties:
-      Tags:
-        - Key: Name
-          Value: TerraformEnginePublicRouteTable
-      VpcId: !Ref VPC
-
-  PublicRoute:
-    Type: AWS::EC2::Route
-    DependsOn:
-      - InternetGateway
-      - InternetGatewayAttachment
-    Properties:
-      DestinationCidrBlock: 0.0.0.0/0
-      GatewayId: !Ref InternetGateway
-      RouteTableId: !Ref PublicRouteTable
-
-  # Associate Public Subnets
-  PublicSubnet1RouteTableAssociation:
-    Type: AWS::EC2::SubnetRouteTableAssociation
-    Properties:
-      RouteTableId: !Ref PublicRouteTable
-      SubnetId: !Ref PublicSubnet1
-
-  PublicSubnet2RouteTableAssociation:
-    Condition: MoreThan1AZ
-    Type: AWS::EC2::SubnetRouteTableAssociation
-    Properties:
-      RouteTableId: !Ref PublicRouteTable
-      SubnetId: !Ref PublicSubnet2
-
-  PublicSubnet3RouteTableAssociation:
-    Condition: MoreThan2AZs
-    Type: AWS::EC2::SubnetRouteTableAssociation
-    Properties:
-      RouteTableId: !Ref PublicRouteTable
-      SubnetId: !Ref PublicSubnet3
-
-  # Create Private Subnets
-  PrivateSubnet1:
-    Type: AWS::EC2::Subnet
-    Properties:
-      AvailabilityZone: !Select [ 0, !GetAZs '' ]
-      CidrBlock: !Ref PrivateSubnet1CIDR
-      MapPublicIpOnLaunch: false
-      Tags:
-        - Key: Name
-          Value: TerraformEnginePrivateSubnet1
-      VpcId: !Ref VPC
-
-  PrivateSubnet2:
-    Condition: MoreThan1AZ
-    Type: AWS::EC2::Subnet
-    Properties:
-      AvailabilityZone: !Select [ 1, !GetAZs '' ]
-      CidrBlock: !Ref PrivateSubnet2CIDR
-      MapPublicIpOnLaunch: false
-      Tags:
-        - Key: Name
-          Value: TerraformEnginePrivateSubnet2
-      VpcId: !Ref VPC
-
-  PrivateSubnet3:
-    Condition: MoreThan2AZs
-    Type: AWS::EC2::Subnet
-    Properties:
-      AvailabilityZone: !Select [ 2, !GetAZs '' ]
-      CidrBlock: !Ref PrivateSubnet3CIDR
-      MapPublicIpOnLaunch: false
-      Tags:
-        - Key: Name
-          Value: TerraformEnginePrivateSubnet3
-      VpcId: !Ref VPC
-  
-  # Create Private Route Table
-  PrivateRouteTable1:
-    Type: 'AWS::EC2::RouteTable'
-    Properties:
-      Tags:
-        - Key: Name
-          Value: TerraformEnginePrivateRouteTable1
-      VpcId: !Ref VPC
-  
-  PrivateRouteTable2:
-    Condition: MoreThan1AZ
-    Type: 'AWS::EC2::RouteTable'
-    Properties:
-      Tags:
-        - Key: Name
-          Value: TerraformEnginePrivateRouteTable2
-      VpcId: !Ref VPC
-  
-  PrivateRouteTable3:
-    Condition: MoreThan2AZs
-    Type: 'AWS::EC2::RouteTable'
-    Properties:
-      Tags:
-        - Key: Name
-          Value: TerraformEnginePrivateRouteTable3
-      VpcId: !Ref VPC
-
-  # Create Routes in Private Subnet Route Tables
-  PrivateRoute1:
-    Type: 'AWS::EC2::Route'
-    Properties:
-      RouteTableId: !Ref PrivateRouteTable1
-      DestinationCidrBlock: '0.0.0.0/0'
-      NatGatewayId: !Ref NatGatewayFromPublicSubnet1
-      
-  PrivateRoute2:
-    Condition: MoreThan1AZ
-    Type: 'AWS::EC2::Route'
-    Properties:
-      RouteTableId: !Ref PrivateRouteTable2
-      DestinationCidrBlock: '0.0.0.0/0'
-      NatGatewayId: !Ref NatGatewayFromPublicSubnet2
-
-  PrivateRoute3:
-    Condition: MoreThan2AZs
-    Type: 'AWS::EC2::Route'
-    Properties:
-      RouteTableId: !Ref PrivateRouteTable3
-      DestinationCidrBlock: '0.0.0.0/0'
-      NatGatewayId: !Ref NatGatewayFromPublicSubnet3
-      
-  # Associate Private Subnets
-  PrivateRouteTableAssociation1:
-    Type: 'AWS::EC2::SubnetRouteTableAssociation'
-    Properties:
-      SubnetId: !Ref PrivateSubnet1
-      RouteTableId: !Ref PrivateRouteTable1
-  
-  PrivateRouteTableAssociation2:
-    Type: 'AWS::EC2::SubnetRouteTableAssociation'
-    Condition: MoreThan1AZ
-    Properties:
-      SubnetId: !Ref PrivateSubnet2
-      RouteTableId: !Ref PrivateRouteTable2
-      
-  PrivateRouteTableAssociation3:
-    Type: 'AWS::EC2::SubnetRouteTableAssociation'
-    Condition: MoreThan2AZs
-    Properties:
-      SubnetId: !Ref PrivateSubnet3
-      RouteTableId: !Ref PrivateRouteTable3
-
-  # Create Security Group
-  InstanceSecurityGroup:
-    Type: AWS::EC2::SecurityGroup
-    Properties:
-      GroupDescription: TerraformEngineInstanceSecurityGroup
-      VpcId: !Ref VPC
-      SecurityGroupEgress:
-        - IpProtocol: tcp
-          FromPort: 80
-          ToPort: 80
-          CidrIp: 0.0.0.0/0
-        - IpProtocol: tcp
-          FromPort: 443
-          ToPort: 443
-          CidrIp: 0.0.0.0/0
-
-  S3GatewayEndpoint:
-    Type: AWS::EC2::VPCEndpoint
-    Properties:
-      VpcId: !Ref VPC
-      VpcEndpointType: Gateway
-      PolicyDocument:
-        Statement:
-          Effect: Allow
-          Action: s3:*
-          Resource: '*'
-          Principal: '*'
-      RouteTableIds:
-        - !Ref PublicRouteTable
-      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.s3'
 
   LoggingBucket:
     Type: 'AWS::S3::Bucket'
@@ -441,7 +107,7 @@ Resources:
     Type: AWS::S3::Bucket
     Properties:
       BucketName: !Sub 'sc-terraform-engine-state-${AWS::AccountId}-${AWS::Region}'
-      AccessControl: Private
+  # AccessControl: Private (removed, use BucketPolicy for access control)
       VersioningConfiguration:
         Status: Enabled
       BucketEncryption:
@@ -523,7 +189,7 @@ Resources:
               AWS: "*"
             Condition:
               StringNotEquals:
-                aws:SourceVpce: !Ref S3GatewayEndpoint
+                aws:SourceVpce: "vpce-0f5feb335e2f91376" # Example VPC Endpoint ID, replace with your own
             Resource:
               - !Sub ${TerraformStateBucket.Arn}/*
 
@@ -535,44 +201,15 @@ Resources:
         Timeout: PT15M
     Properties:
       AutoScalingGroupName: TerraformAutoscalingGroup
-      AvailabilityZones: !If
-        - MoreThan2AZs
-        - - Fn::Select:
-              - 0
-              - Fn::GetAZs: !Ref 'AWS::Region'
-          - Fn::Select:
-              - 1
-              - Fn::GetAZs: !Ref 'AWS::Region'
-          - Fn::Select:
-              - 2
-              - Fn::GetAZs: !Ref 'AWS::Region'
-        - !If
-          - MoreThan1AZ
-          - - Fn::Select:
-                - 0
-                - Fn::GetAZs: !Ref 'AWS::Region'
-            - Fn::Select:
-                - 1
-                - Fn::GetAZs: !Ref 'AWS::Region'
-          - - Fn::Select:
-                - 0
-                - Fn::GetAZs: !Ref 'AWS::Region'
       LaunchTemplate:
         LaunchTemplateId: !Ref TerraformAutoScalingLaunchTemplate
         Version: !GetAtt TerraformAutoScalingLaunchTemplate.LatestVersionNumber
       MaxSize: 3
       MinSize: 1
       DesiredCapacity: 1
-      VPCZoneIdentifier: !If
-        - MoreThan2AZs
-        - - !Ref PrivateSubnet1
-          - !Ref PrivateSubnet2
-          - !Ref PrivateSubnet3
-        - !If
-            - MoreThan1AZ
-            - - !Ref PrivateSubnet1
-              - !Ref PrivateSubnet2
-            - - !Ref PrivateSubnet1
+      VPCZoneIdentifier:
+        - !Ref PublicSubnet1Id
+        - !Ref PublicSubnet2Id
       Tags:
         - Key: Name
           Value: TerraformEngineExecutionInstance
@@ -587,7 +224,7 @@ Resources:
           - DeviceIndex: 0
             AssociatePublicIpAddress: true
             Groups:
-              - !Ref InstanceSecurityGroup
+              - "sg-065e58ce958337081"
             DeleteOnTermination: true
         IamInstanceProfile:
           Name: !Ref TerraformInstanceProfile
@@ -860,7 +497,7 @@ Resources:
       PackageType: Zip
       CodeUri: lambda-functions/provisioning-operations-handler
       Handler: provisioning_operations_handler.handle_sqs_records
-      Runtime: python3.9
+      Runtime: python3.13
       Timeout: 30
       MemorySize: 256
       Architectures:
@@ -960,7 +597,7 @@ Resources:
       PackageType: Zip
       CodeUri: lambda-functions/provisioning-operations-handler
       Handler: provisioning_operations_handler.handle_sqs_records
-      Runtime: python3.9
+      Runtime: python3.13
       Timeout: 30
       MemorySize: 256
       Architectures:
@@ -1037,19 +674,6 @@ Resources:
       FunctionName: ServiceCatalogTerraformOSParameterParser
       CodeUri: lambda-functions/terraform_open_source_parameter_parser/
       Handler: bootstrap
-      VpcConfig:
-        SubnetIds: !If
-          - MoreThan2AZs
-          - - !Ref PrivateSubnet1
-            - !Ref PrivateSubnet2
-            - !Ref PrivateSubnet3
-          - !If
-            - MoreThan1AZ
-            - - !Ref PrivateSubnet1
-              - !Ref PrivateSubnet2
-            - - !Ref PrivateSubnet1
-        SecurityGroupIds:
-          - !GetAtt VPC.DefaultSecurityGroup
       Runtime: provided.al2
       Architectures:
         - x86_64
@@ -1068,19 +692,6 @@ Resources:
       FunctionName: ServiceCatalogExternalParameterParser
       CodeUri: lambda-functions/terraform_open_source_parameter_parser/
       Handler: bootstrap
-      VpcConfig:
-        SubnetIds: !If
-          - MoreThan2AZs
-          - - !Ref PrivateSubnet1
-            - !Ref PrivateSubnet2
-            - !Ref PrivateSubnet3
-          - !If
-            - MoreThan1AZ
-            - - !Ref PrivateSubnet1
-              - !Ref PrivateSubnet2
-            - - !Ref PrivateSubnet1
-        SecurityGroupIds:
-          - !GetAtt VPC.DefaultSecurityGroup
       Runtime: provided.al2
       Architectures:
         - x86_64
@@ -1169,7 +780,6 @@ Resources:
   
   ManageProvisionedProductStateMachine:
     Type: AWS::Serverless::StateMachine
-    DependsOn: [ManageProvisionedProductStateMachineRole]
     Properties:
       Name: ManageProvisionedProductStateMachine
       Type: STANDARD
@@ -1248,7 +858,6 @@ Resources:
 
   TerminateProvisionedProductStateMachine:
     Type: AWS::Serverless::StateMachine
-    DependsOn: [TerminateProvisionedProductStateMachineRole]
     Properties:
       Name: TerminateProvisionedProductStateMachine
       Type: STANDARD
@@ -1333,23 +942,10 @@ Resources:
         Fn::GetAtt:
           - SelectWorkerHostFunctionRole
           - Arn
-      VpcConfig:
-        SubnetIds: !If
-          - MoreThan2AZs
-          - - !Ref PrivateSubnet1
-            - !Ref PrivateSubnet2
-            - !Ref PrivateSubnet3
-          - !If
-            - MoreThan1AZ
-            - - !Ref PrivateSubnet1
-              - !Ref PrivateSubnet2
-            - - !Ref PrivateSubnet1
-        SecurityGroupIds:
-          - !GetAtt VPC.DefaultSecurityGroup
       PackageType: Zip
       CodeUri: lambda-functions/state_machine_lambdas
       Handler: select_worker_host.select
-      Runtime: python3.9
+      Runtime: python3.13
       Timeout: 60
       Architectures:
         - x86_64
@@ -1392,23 +988,10 @@ Resources:
         Fn::GetAtt:
           - GetStateFileOutputsRole
           - Arn
-      VpcConfig:
-        SubnetIds: !If
-          - MoreThan2AZs
-          - - !Ref PrivateSubnet1
-            - !Ref PrivateSubnet2
-            - !Ref PrivateSubnet3
-          - !If
-            - MoreThan1AZ
-            - - !Ref PrivateSubnet1
-              - !Ref PrivateSubnet2
-            - - !Ref PrivateSubnet1
-        SecurityGroupIds:
-          - !GetAtt VPC.DefaultSecurityGroup
       PackageType: Zip
       CodeUri: lambda-functions/state_machine_lambdas
       Handler: get_state_file_outputs.parse
-      Runtime: python3.9
+      Runtime: python3.13
       Timeout: 60
       Environment:
         Variables:
@@ -1464,23 +1047,10 @@ Resources:
         Fn::GetAtt:
           - PollCommandInvocationFunctionRole
           - Arn
-      VpcConfig:
-        SubnetIds: !If
-          - MoreThan2AZs
-          - - !Ref PrivateSubnet1
-            - !Ref PrivateSubnet2
-            - !Ref PrivateSubnet3
-          - !If
-            - MoreThan1AZ
-            - - !Ref PrivateSubnet1
-              - !Ref PrivateSubnet2
-            - - !Ref PrivateSubnet1
-        SecurityGroupIds:
-          - !GetAtt VPC.DefaultSecurityGroup
       PackageType: Zip
       CodeUri: lambda-functions/state_machine_lambdas
       Handler: poll_command_invocation.poll
-      Runtime: python3.9
+      Runtime: python3.13
       Timeout: 60
       Architectures:
         - x86_64
@@ -1525,20 +1095,7 @@ Resources:
       PackageType: Zip
       CodeUri: lambda-functions/state_machine_lambdas
       Handler: send_apply_command.send
-      VpcConfig:
-        SubnetIds: !If
-          - MoreThan2AZs
-          - - !Ref PrivateSubnet1
-            - !Ref PrivateSubnet2
-            - !Ref PrivateSubnet3
-          - !If
-            - MoreThan1AZ
-            - - !Ref PrivateSubnet1
-              - !Ref PrivateSubnet2
-            - - !Ref PrivateSubnet1
-        SecurityGroupIds:
-          - !GetAtt VPC.DefaultSecurityGroup
-      Runtime: python3.9
+      Runtime: python3.13
       Timeout: 60
       Environment:
         Variables:
@@ -1586,20 +1143,7 @@ Resources:
       PackageType: Zip
       CodeUri: lambda-functions/state_machine_lambdas
       Handler: notify_provision_result.notify
-      VpcConfig:
-        SubnetIds: !If
-          - MoreThan2AZs
-          - - !Ref PrivateSubnet1
-            - !Ref PrivateSubnet2
-            - !Ref PrivateSubnet3
-          - !If
-            - MoreThan1AZ
-            - - !Ref PrivateSubnet1
-              - !Ref PrivateSubnet2
-            - - !Ref PrivateSubnet1
-        SecurityGroupIds:
-          - !GetAtt VPC.DefaultSecurityGroup
-      Runtime: python3.9
+      Runtime: python3.13
       Environment:
         Variables:
           SERVICE_CATALOG_ENDPOINT: !Ref ServiceCatalogEndpoint
@@ -1659,20 +1203,7 @@ Resources:
       PackageType: Zip
       CodeUri: lambda-functions/state_machine_lambdas
       Handler: notify_update_result.notify
-      VpcConfig:
-        SubnetIds: !If
-          - MoreThan2AZs
-          - - !Ref PrivateSubnet1
-            - !Ref PrivateSubnet2
-            - !Ref PrivateSubnet3
-          - !If
-            - MoreThan1AZ
-            - - !Ref PrivateSubnet1
-              - !Ref PrivateSubnet2
-            - - !Ref PrivateSubnet1
-        SecurityGroupIds:
-          - !GetAtt VPC.DefaultSecurityGroup
-      Runtime: python3.9
+      Runtime: python3.13
       Environment:
         Variables:
           SERVICE_CATALOG_ENDPOINT: !Ref ServiceCatalogEndpoint
@@ -1732,20 +1263,7 @@ Resources:
       PackageType: Zip
       CodeUri: lambda-functions/state_machine_lambdas
       Handler: send_destroy_command.send
-      VpcConfig:
-        SubnetIds: !If
-          - MoreThan2AZs
-          - - !Ref PrivateSubnet1
-            - !Ref PrivateSubnet2
-            - !Ref PrivateSubnet3
-          - !If
-            - MoreThan1AZ
-            - - !Ref PrivateSubnet1
-              - !Ref PrivateSubnet2
-            - - !Ref PrivateSubnet1
-        SecurityGroupIds:
-          - !GetAtt VPC.DefaultSecurityGroup
-      Runtime: python3.9
+      Runtime: python3.13
       Environment:
         Variables:
           STATE_BUCKET_NAME: !Ref TerraformStateBucket
@@ -1766,20 +1284,7 @@ Resources:
       PackageType: Zip
       CodeUri: lambda-functions/state_machine_lambdas
       Handler: notify_terminate_result.notify
-      VpcConfig:
-        SubnetIds: !If
-          - MoreThan2AZs
-          - - !Ref PrivateSubnet1
-            - !Ref PrivateSubnet2
-            - !Ref PrivateSubnet3
-          - !If
-            - MoreThan1AZ
-            - - !Ref PrivateSubnet1
-              - !Ref PrivateSubnet2
-            - - !Ref PrivateSubnet1
-        SecurityGroupIds:
-          - !GetAtt VPC.DefaultSecurityGroup
-      Runtime: python3.9
+      Runtime: python3.13
       Environment:
         Variables:
           SERVICE_CATALOG_ENDPOINT: !Ref ServiceCatalogEndpoint
